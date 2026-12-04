@@ -757,10 +757,8 @@ def render_screensaver(image_path: str, qr_url: str, config: dict,
     pct = _weekly_percent(config)
     # Folded into the activity tile when there is one, so the lock screen
     # carries a single combined panel instead of two boxes saying related
-    # things in opposite corners. The week is Claude's usage week, so turning
-    # the activity panel off takes this box with it rather than moving it.
-    if (pct is not None and not claude_usage
-            and config.get('screensaver_show_claude_usage', True)):
+    # things in opposite corners.
+    if pct is not None and not claude_usage:
         try:
             box_w, box_h = 160, 42
             box_x, box_y = PAD, PAD
