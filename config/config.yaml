@@ -385,7 +385,7 @@ terminal_reset_minutes: 60
 # transcripts (messages/tokens over the last 5 h and 7 d). This is an activity
 # estimate, not your quota — the real limits live server-side.
 screensaver_show_qr: false       # wake QR in the lock screen's bottom-right
-screensaver_show_claude_usage: true
+screensaver_show_claude_usage: false
 # Internet speed trend on the lock screen: down/up lines for the last 5 hours.
 # Runs a speedtest every screensaver_speedtest_interval minutes in the background.
 screensaver_speedtest: true

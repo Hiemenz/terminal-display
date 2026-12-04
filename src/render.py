@@ -601,6 +601,26 @@ def _draw_claude_usage(d, font_path: str, usage: dict,
     return box_y
 
 
+def _draw_week_strip(d, font_path: str, x: int, bottom: int, w: int,
+                     week_pct: float) -> int:
+    """A one-row "Week N%" box whose bottom edge sits at `bottom`; returns its
+    top y. Used under the garage/speedtest chart when there is no Claude tile
+    to carry the week row, so the chart and the week read as one column."""
+    f_row = _find_font(font_path, _TILE_FONT)
+    pad = 8
+    box_h = _TILE_LINE_H + 10
+    top = bottom - box_h
+    d.rounded_rectangle([x, top, x + w, bottom], radius=8,
+                        fill=_WHITE, outline=_BLACK, width=1)
+    y = top + 5
+    label = 'Week %.0f%%' % week_pct
+    d.text((x + pad, y), label, font=f_row, fill=_BLACK)
+    label_w = int(d.textlength(label, font=f_row)) + 6
+    _bar(d, x + pad + label_w, y + 2, w - 2 * pad - label_w, 7,
+         week_pct, _BLACK, _WHITE, _BLACK)
+    return top
+
+
 def _draw_speedtest(d: ImageDraw.ImageDraw, font_path: str,
                     history: list, x: int, y: int, width: int,
                     height: int = 81) -> None:
@@ -758,7 +778,13 @@ def render_screensaver(image_path: str, qr_url: str, config: dict,
     # Folded into the activity tile when there is one, so the lock screen
     # carries a single combined panel instead of two boxes saying related
     # things in opposite corners.
-    if pct is not None and not claude_usage:
+    _has_chart = bool(
+        (parking_history and config.get('screensaver_parking', True))
+        or (speedtest_history and config.get('screensaver_speedtest', True)))
+    # With no Claude tile, a garage/speedtest chart carries the week row in a
+    # strip directly beneath it (see below); only with neither does the week
+    # get a box of its own in the top-left.
+    if pct is not None and not claude_usage and not _has_chart:
         try:
             box_w, box_h = 160, 42
             box_x, box_y = PAD, PAD
@@ -820,8 +846,15 @@ def render_screensaver(image_path: str, qr_url: str, config: dict,
                                             reserved_bottom, week_pct=pct)
         except Exception:
             pass
+    elif pct is not None and (_has_parking or _has_speedtest):
+        try:
+            claude_top = _draw_week_strip(d, font_path, W - PAD - chart_w,
+                                          H - PAD - reserved_bottom, chart_w, pct)
+        except Exception:
+            pass
 
-    # Parking (or speedtest) chart stacks directly above the Claude tile.
+    # Parking (or speedtest) chart stacks directly above the Claude tile
+    # (or the week strip that stands in for it).
     if _has_parking or _has_speedtest:
         try:
             chart_x = W - PAD - chart_w

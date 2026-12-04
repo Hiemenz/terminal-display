@@ -315,8 +315,10 @@ bottom-right corner as a single tile with the week-progress bar (the week
 runs Tuesday 23:00 → Tuesday 23:00, so it reads as how far through the week
 this usage happened). The wake QR that used to own that corner is off by
 default (`screensaver_show_qr`); turned back on, the tile stacks above it
-rather than over it. With the activity panel disabled the week bar falls
-back to its own box in the top-left.
+rather than over it. With the activity panel disabled the week bar moves
+to a one-row strip directly under the garage (or speedtest) chart
+(`_draw_week_strip`), and only gets its own top-left box when there is no
+chart either.
 
 The tile has no title bar and no busiest-project line: on a panel this size
 every row has to earn its place, and neither told you anything you'd act on.
