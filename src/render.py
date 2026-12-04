@@ -601,29 +601,29 @@ def _draw_claude_usage(d, font_path: str, usage: dict,
     return box_y
 
 
-_WEEK_ROW_H = _TILE_LINE_H + 14
-
-
-def _draw_week_row(d, font_path: str, x: int, y: int, w: int,
-                   week_pct: float) -> None:
-    """A divider at `y` and a "Week N%" label + bar under it, inside a card
-    whose left/right edges are x and x + w. Lets the garage/speedtest chart
-    carry the week row in its own card when there is no Claude tile."""
+def _draw_week_strip(d, font_path: str, x: int, bottom: int, w: int,
+                     week_pct: float) -> int:
+    """A one-row "Week N%" box whose bottom edge sits at `bottom`; returns its
+    top y. Used under the garage/speedtest chart when there is no Claude tile
+    to carry the week row, so the chart and the week read as one column."""
     f_row = _find_font(font_path, _TILE_FONT)
     pad = 8
-    y += 4  # clear of the chart's x-axis just above
-    d.line([(x + pad, y), (x + w - pad, y)], fill=_BLACK)
-    ty = y + 5
+    box_h = _TILE_LINE_H + 10
+    top = bottom - box_h
+    d.rounded_rectangle([x, top, x + w, bottom], radius=8,
+                        fill=_WHITE, outline=_BLACK, width=1)
+    y = top + 5
     label = 'Week %.0f%%' % week_pct
-    d.text((x + pad, ty), label, font=f_row, fill=_BLACK)
+    d.text((x + pad, y), label, font=f_row, fill=_BLACK)
     label_w = int(d.textlength(label, font=f_row)) + 6
-    _bar(d, x + pad + label_w, ty + 2, w - 2 * pad - label_w, 7,
+    _bar(d, x + pad + label_w, y + 2, w - 2 * pad - label_w, 7,
          week_pct, _BLACK, _WHITE, _BLACK)
+    return top
 
 
 def _draw_speedtest(d: ImageDraw.ImageDraw, font_path: str,
                     history: list, x: int, y: int, width: int,
-                    height: int = 81, week_pct: float | None = None) -> bool:
+                    height: int = 81) -> None:
     """Draw a labelled up/download trend chart at (x, y) with the given width/height.
 
     Layout — sidebar on left, chart using full height on right:
@@ -632,11 +632,10 @@ def _draw_speedtest(d: ImageDraw.ImageDraw, font_path: str,
 
     `history` is a list of {'ts': epoch, 'down': Mbps, 'up': Mbps} dicts,
     oldest first.  Gaps wider than 20 min leave a break in the line.
-    Nothing is drawn (and False returned) when there is nothing recent.
-    With `week_pct`, the card grows by a week-progress row underneath.
+    Nothing is drawn when the list is empty.
     """
     if not history:
-        return False
+        return
 
     import math as _math
     import time as _time
@@ -655,17 +654,14 @@ def _draw_speedtest(d: ImageDraw.ImageDraw, font_path: str,
     cutoff = now - WINDOW
     pts    = [e for e in history if e.get('ts', 0) >= cutoff]
     if not pts:
-        return False
+        return
 
     f      = _find_font(font_path, FONT_SZ)
     f_bold = _find_sans(font_path, FONT_SZ, bold=True)
 
     # ── Box ───────────────────────────────────────────────────────────────────
-    footer_h = _WEEK_ROW_H if week_pct is not None else 0
-    d.rounded_rectangle([x, y, x + box_w, y + box_h + footer_h],
+    d.rounded_rectangle([x, y, x + box_w, y + box_h],
                         radius=8, fill=_WHITE, outline=_BLACK, width=1)
-    if footer_h:
-        _draw_week_row(d, font_path, x, y + box_h, box_w, week_pct)
 
     # ── Stats ─────────────────────────────────────────────────────────────────
     last     = pts[-1]
@@ -756,24 +752,6 @@ def _draw_speedtest(d: ImageDraw.ImageDraw, font_path: str,
                 else:
                     d.line([(px, py), (cur_x, cur_y)], fill=_BLACK, width=1)
             prev = (cur_x, cur_y)
-    return True
-
-
-def _draw_week_box(d, font_path: str, week_pct: float) -> None:
-    """Stand-alone "Week N%" box in the top-left, for when neither the Claude
-    tile nor a chart is there to carry the week row."""
-    try:
-        box_w, box_h = 160, 42
-        box_x, box_y = PAD, PAD
-        d.rounded_rectangle(
-            [box_x, box_y, box_x + box_w, box_y + box_h],
-            radius=8, fill=_WHITE, outline=_BLACK, width=1,
-        )
-        f_week = _find_font(font_path, 16)
-        d.text((box_x + 10, box_y + 6), f'Week {week_pct:.0f}%', font=f_week, fill=_BLACK)
-        _bar(d, box_x + 10, box_y + 28, box_w - 20, 8, week_pct, _BLACK, _WHITE, _BLACK)
-    except Exception:
-        pass
 
 
 def render_screensaver(image_path: str, qr_url: str, config: dict,
@@ -800,6 +778,26 @@ def render_screensaver(image_path: str, qr_url: str, config: dict,
     # Folded into the activity tile when there is one, so the lock screen
     # carries a single combined panel instead of two boxes saying related
     # things in opposite corners.
+    _has_chart = bool(
+        (parking_history and config.get('screensaver_parking', True))
+        or (speedtest_history and config.get('screensaver_speedtest', True)))
+    # With no Claude tile, a garage/speedtest chart carries the week row in a
+    # strip directly beneath it (see below); only with neither does the week
+    # get a box of its own in the top-left.
+    if pct is not None and not claude_usage and not _has_chart:
+        try:
+            box_w, box_h = 160, 42
+            box_x, box_y = PAD, PAD
+            d.rounded_rectangle(
+                [box_x, box_y, box_x + box_w, box_y + box_h],
+                radius=8, fill=_WHITE, outline=_BLACK, width=1,
+            )
+            f_week = _find_font(font_path, 16)
+            d.text((box_x + 10, box_y + 6), f'Week {pct:.0f}%', font=f_week, fill=_BLACK)
+            _bar(d, box_x + 10, box_y + 28, box_w - 20, 8, pct, _BLACK, _WHITE, _BLACK)
+        except Exception:
+            pass
+
     reserved_bottom = 0
     if qr_url and _HAS_QRCODE and config.get('screensaver_show_qr', True):
         try:
@@ -848,34 +846,31 @@ def render_screensaver(image_path: str, qr_url: str, config: dict,
                                             reserved_bottom, week_pct=pct)
         except Exception:
             pass
+    elif pct is not None and (_has_parking or _has_speedtest):
+        try:
+            claude_top = _draw_week_strip(d, font_path, W - PAD - chart_w,
+                                          H - PAD - reserved_bottom, chart_w, pct)
+        except Exception:
+            pass
 
-    # Parking (or speedtest) chart stacks directly above the Claude tile.
-    # With no Claude tile it carries the week row in the same card instead.
-    week_in_chart = pct if (pct is not None and not claude_usage) else None
-    chart_drawn = False
+    # Parking (or speedtest) chart stacks directly above the Claude tile
+    # (or the week strip that stands in for it).
     if _has_parking or _has_speedtest:
         try:
             chart_x = W - PAD - chart_w
             box_h = _PK_BOX_H if _has_parking else _ST_BOX_H
-            footer_h = _WEEK_ROW_H if week_in_chart is not None else 0
             if claude_top is not None:
                 chart_y = claude_top - _ST_GAP - box_h
             else:
-                chart_y = H - PAD - reserved_bottom - box_h - footer_h
+                chart_y = H - PAD - box_h
             if _has_parking:
-                chart_drawn = _draw_parking(d, font_path, parking_history or [],
-                                            chart_x, chart_y, chart_w, _PK_BOX_H,
-                                            week_pct=week_in_chart)
+                _draw_parking(d, font_path, parking_history or [],
+                              chart_x, chart_y, chart_w, _PK_BOX_H)
             else:
-                chart_drawn = _draw_speedtest(d, font_path, speedtest_history or [],
-                                              chart_x, chart_y, chart_w, _ST_BOX_H,
-                                              week_pct=week_in_chart)
+                _draw_speedtest(d, font_path, speedtest_history or [],
+                                chart_x, chart_y, chart_w, _ST_BOX_H)
         except Exception:
             pass
-
-    # No Claude tile and no chart to ride in: the week gets its own box.
-    if week_in_chart is not None and not chart_drawn:
-        _draw_week_box(d, font_path, week_in_chart)
 
     return img
 
@@ -1137,8 +1132,7 @@ def _garage_short(name: str) -> str:
 
 def _draw_parking(d: ImageDraw.ImageDraw, font_path: str,
                   history: list, x: int, y: int, width: int, height: int,
-                  only: str | None = None,
-                  week_pct: float | None = None) -> bool:
+                  only: str | None = None) -> None:
     """Percent-full line chart over the last 5 h, one line per garage
     (or just the garage named by `only`, for a short stacked box).
 
@@ -1152,7 +1146,7 @@ def _draw_parking(d: ImageDraw.ImageDraw, font_path: str,
     cutoff = _time.time() - WINDOW
     pts = [e for e in history if e.get('ts', 0) >= cutoff and e.get('garages')]
     if not pts:
-        return False
+        return
 
     def pct(g: dict) -> float:
         return 100.0 * g['occupied'] / g['total'] if g.get('total') else 0.0
@@ -1161,11 +1155,8 @@ def _draw_parking(d: ImageDraw.ImageDraw, font_path: str,
     f      = _find_font(font_path, _TILE_FONT)
     f_bold = _find_sans(font_path, _TILE_FONT, bold=True)
 
-    footer_h = _WEEK_ROW_H if week_pct is not None else 0
-    d.rounded_rectangle([x, y, x + width, y + height + footer_h],
+    d.rounded_rectangle([x, y, x + width, y + height],
                         radius=8, fill=_WHITE, outline=_BLACK, width=1)
-    if footer_h:
-        _draw_week_row(d, font_path, x, y + height, width, week_pct)
 
     # Sidebar: latest % full and spaces open per garage; line style as legend.
     sx, sy = x + BOX_PAD, y + BOX_PAD
@@ -1239,7 +1230,6 @@ def _draw_parking(d: ImageDraw.ImageDraw, font_path: str,
                 else:
                     d.line([prev, cur], fill=_BLACK, width=1)
             prev = cur
-    return True
 
 
 def _draw_parking_tile(d: ImageDraw.ImageDraw, x: int, y: int, w: int, h: int,
